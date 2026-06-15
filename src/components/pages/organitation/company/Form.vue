@@ -248,8 +248,9 @@
     </VForm>
   </div>
 </template>
+
 <script lang="ts">
-import { defineComponent, ref, onMounted } from "vue";
+import { defineComponent, ref, watch, watchEffect } from "vue";
 import { ErrorMessage, Field, Form as VForm } from "vee-validate";
 import * as Yup from "yup";
 import { push } from "notivue";
@@ -296,35 +297,10 @@ export default defineComponent({
       contact_person: "",
       contact_email: "",
     });
-    const id = props.uuid;
+  
     const groupList = ref<DropdownListType>({
       value: "",
       options: [],
-    });
-
-  
-    // fetch existing data
-    onMounted(async () => {
-      await fetchGroup();
-
-      if (id) {
-        const response = await groupStore.detailCompany(id);
-
-        companyList.value = {
-          name: response.data.data.name,
-          address: response.data.data.address,
-          city: response.data.data.city,
-          state: response.data.data.state,
-          postal_code: response.data.data.postal_code,
-          contact_number: response.data.data.contact_number,
-          contact_person: response.data.data.contact_person,
-          contact_email: response.data.data.contact_email,
-          group_id: response.data.data.group?.uuid || "",
-        };
-
-        groupList.value.value =
-          response.data.data.group?.uuid || "";
-      }
     });
 
     const groupSearch = ref("");
@@ -352,6 +328,52 @@ export default defineComponent({
         errorHandler(error.response?.data?.message);
       });
   }
+
+
+  
+    // fetch existing data
+
+    watchEffect(() => {
+      fetchGroup();
+    });
+
+    watch(
+      () => props.uuid,
+      async (newId) => {
+        // reset form dulu
+        companyList.value = {
+          name: "",
+          address: "",
+          city: "",
+          state: "",
+          postal_code: "",
+          contact_number: "",
+          contact_person: "",
+          contact_email: "",
+          group_id: "",
+        };
+
+        groupList.value.value = "";
+
+        if (!newId) return;
+
+        try {
+          const response = await groupStore.detailCompany(newId);
+          const result = response.data.data;
+
+          companyList.value = {
+            ...result,
+            group_id: result.group?.uuid || "",
+          };
+
+          groupList.value.value =
+            result.group?.uuid || "";
+        } catch (error: any) {
+          errorHandler(error.response?.data?.message);
+        }
+      },
+      { immediate: true }
+    );
 
 
     const searchList = (query: string) => {
@@ -384,13 +406,13 @@ export default defineComponent({
           group_id: groupList.value.value!
         };
 
-        const action = id
-        ? groupStore.updateCompany(id, submittedData)
+        const action = props.uuid
+        ? groupStore.updateCompany(props.uuid, submittedData)
         : groupStore.addCompany(submittedData);
 
-        const successMsg = id
-          ? `${companyList.value.name} has been updated.`
-          : "New Type has been added.";
+        const successMsg = props.uuid
+        ? `${companyList.value.name} has been updated.`
+        : "New Company has been added.";
 
         action
           .then(() => {

@@ -249,7 +249,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted } from "vue";
+import { defineComponent, ref, watch, watchEffect } from "vue";
 import { ErrorMessage, Field, Form as VForm } from "vee-validate";
 import * as Yup from "yup";
 import { push } from "notivue";
@@ -297,30 +297,6 @@ export default defineComponent({
       options: [],
     });
 
-     // fetch existing data
-    onMounted(async () => { //ketika page pertama kali dibuka
-    await fetchCompany(); //ambil daftar company untuk dropdown 
-
-    if (id) {
-      const response = await groupStore.detailFactory(id); //edit factory
-
-      factoryList.value = {
-        name: response.data.data.name,
-        address: response.data.data.address,
-        city: response.data.data.city,
-        state: response.data.data.state,
-        postal_code: response.data.data.postal_code,
-        contact_number: response.data.data.contact_number,
-        contact_person: response.data.data.contact_person,
-        contact_email: response.data.data.contact_email,
-        company_id: response.data.data.company?.uuid || "",
-      }; //data yang sebelumnnya
-
-      companyList.value.value =
-        response.data.data.company?.uuid || "";
-    }
-  });
-
     const companySearch = ref("");
     const optionCompanies = ref<Options>({
       page: 1,
@@ -351,6 +327,50 @@ export default defineComponent({
           errorHandler(error.response?.data?.message);
         });
     }
+
+     // fetch existing data
+
+    watchEffect(() => {
+      fetchCompany();
+    });
+
+    watch(
+      () => props.uuid,
+      async (newId) => {
+        // reset form dulu
+        factoryList.value = {
+          name: "",
+          address: "",
+          city: "",
+          state: "",
+          postal_code: "",
+          contact_number: "",
+          contact_person: "",
+          contact_email: "",
+          company_id: "",
+        };
+
+        companyList.value.value = "";
+
+        if (!newId) return;
+
+        try {
+          const response = await groupStore.detailFactory(newId);
+          const result = response.data.data;
+
+          factoryList.value = {
+            ...result,
+            company_id: result.company?.uuid || "",
+          };
+
+          companyList.value.value =
+            result.company?.uuid || "";
+        } catch (error: any) {
+          errorHandler(error.response?.data?.message);
+        }
+      },
+      { immediate: true }
+    );
 
     const searchList = (query: string) => {
       companySearch.value = query;
