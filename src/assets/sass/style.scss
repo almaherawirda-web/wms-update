@@ -1,0 +1,37 @@
+//
+// Theme style
+//
+
+// Initialize
+@import "init";
+
+// Components
+@import "./core/components/components";
+@import "components/components";
+
+// Layout
+@import "./core/layout/base/layout";
+@import "layout/layout";
+
+.el-range-editor.el-input__wrapper {
+  height: 43px;
+  width: 100%;
+}
+
+.el-date-editor.el-input {
+  height: 43px;
+  width: 100%;
+}
+
+.multiselect-wrapper {
+  height: 43px;
+}
+
+.badge-yellow {
+  background-color: #fcf300;
+}
+
+.badge-purple {
+  color: #fff;
+  background-color: #7338a0;
+}

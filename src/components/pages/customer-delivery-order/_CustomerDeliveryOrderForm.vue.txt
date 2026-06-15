@@ -1,0 +1,211 @@
+<template>
+  <div :class="widgetClasses" class="card">
+    <VForm
+      id="form"
+      class="form"
+      novalidate
+      :validation-schema="formValidator"
+      @submit="onSubmitForm()"
+    >
+      <div class="card-body p-9">
+        <div class="row">
+          <div class="col-12 col-md-6">
+            <div class="row mb-6">
+              <label
+                class="col-12 col-md-4 col-form-label required fw-semibold fs-6"
+              >
+                Company
+              </label>
+              <div class="col-12 col-md-8 fv-row">
+                <Field
+                  type="text"
+                  name="company"
+                  class="form-control"
+                  placeholder="Company name"
+                  v-model="orderForm.company"
+                />
+                <div class="fv-plugins-message-container">
+                  <div class="fv-help-block">
+                    <ErrorMessage name="company" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row mb-6">
+              <label
+                class="col-12 col-md-4 col-form-label required fw-semibold fs-6"
+              >
+                SKU Request
+              </label>
+              <div class="col-12 col-md-8 fv-row">
+                <MaterialDropdown
+                  :category="`FG`"
+                  @set-material-value="onSetMaterialValue"
+                />
+              </div>
+            </div>
+
+            <div class="row mb-6">
+              <label
+                class="col-12 col-md-4 col-form-label required fw-semibold fs-6"
+              >
+                Carton Request
+              </label>
+              <div class="col-12 col-md-8 fv-row">
+                <Field
+                  type="number"
+                  name="qty_ctn"
+                  class="form-control"
+                  placeholder="0"
+                  v-model="orderForm.qty_ctn"
+                  v-maska="'#########'"
+                />
+                <div class="fv-plugins-message-container">
+                  <div class="fv-help-block">
+                    <ErrorMessage name="qty_ctn" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row mb-6">
+              <label
+                class="col-12 col-md-4 col-form-label required fw-semibold fs-6"
+              >
+                Destination Location
+              </label>
+              <div class="col-12 col-md-8 fv-row">
+                <Field
+                  type="text"
+                  name="location"
+                  class="form-control"
+                  placeholder="Destination Location"
+                  v-model="orderForm.location"
+                />
+                <div class="fv-plugins-message-container">
+                  <div class="fv-help-block">
+                    <ErrorMessage name="location" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="selectedSku" class="col-12 col-md-6">
+            <MaterialStockOnFactory :material-uuid="selectedSku" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card-footer d-flex justify-content-end py-3 px-9">
+        <a
+          class="btn btn-light btn-active-light-primary me-2"
+          @click="router.go(-1)"
+        >
+          Cancel
+        </a>
+
+        <button type="submit" ref="submitBtn" class="btn btn-primary">
+          <span class="indicator-label"> Save </span>
+          <span class="indicator-progress">
+            Please wait...
+            <span
+              class="spinner-border spinner-border-sm align-middle ms-2"
+            ></span>
+          </span>
+        </button>
+      </div>
+    </VForm>
+  </div>
+</template>
+<script lang="ts">
+import { defineComponent, type PropType, ref } from "vue";
+import { ErrorMessage, Field, Form as VForm } from "vee-validate";
+import { useRouter } from "vue-router";
+import type { CustomerDeliveryOrderForm } from "@/services/customer-delivery-order/type";
+import * as Yup from "yup";
+import MaterialDropdown from "@/components/pages/material/MaterialDropdown.vue";
+import { push } from "notivue";
+import errorHandler from "@/services/ErrorService";
+import { useCustomerDeliveryOrderStore } from "@/services/customer-delivery-order/CustomerDeliveryOrderService";
+import MaterialStockOnFactory from "@/components/pages/material/MaterialStockOnFactory.vue";
+
+export default defineComponent({
+  name: "customer-delivery-order-form",
+  components: {
+    MaterialStockOnFactory,
+    MaterialDropdown,
+    ErrorMessage,
+    Field,
+    VForm,
+  },
+  props: {
+    widgetClasses: { type: String, required: false, default: "" },
+    dataId: {
+      type: String as PropType<string | string[]>,
+      required: false,
+      default: "",
+    },
+  },
+  setup() {
+    const router = useRouter();
+    const customerDeliveryOrderStore = useCustomerDeliveryOrderStore();
+    const selectedSku = ref<string>("");
+    const orderForm = ref<CustomerDeliveryOrderForm>({
+      company: "",
+      sku: "",
+      qty_ctn: 0,
+      location: "",
+    });
+
+    const formValidator = Yup.object().shape({
+      company: Yup.string().required().label("Company Name"),
+      qty_ctn: Yup.string().required().label("Quantity"),
+      location: Yup.string().required().label("Destination Location"),
+    });
+
+    const submitBtn = ref<HTMLElement | null>(null);
+
+    const onSetMaterialValue = (val) => {
+      selectedSku.value = val;
+    };
+
+    const onSubmitForm = () => {
+      if (submitBtn.value) {
+        submitBtn.value?.setAttribute("data-kt-indicator", "on");
+
+        const submittedData = {
+          company: orderForm.value.company,
+          sku: selectedSku.value,
+          qty_ctn: orderForm.value.qty_ctn,
+          location: orderForm.value.location,
+        };
+
+        customerDeliveryOrderStore
+          .addOrder(submittedData)
+          .then(() => {
+            push.success("New Order has been added.");
+            router.go(-1);
+          })
+          .catch((error) => {
+            errorHandler(error.response?.data?.message);
+          })
+          .finally(() => {
+            submitBtn.value?.removeAttribute("data-kt-indicator");
+          });
+      }
+    };
+
+    return {
+      router,
+      orderForm,
+      formValidator,
+      submitBtn,
+      selectedSku,
+      onSetMaterialValue,
+      onSubmitForm,
+    };
+  },
+});
+</script>

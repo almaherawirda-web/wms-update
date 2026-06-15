@@ -1,0 +1,37 @@
+stages:
+  - lint
+  - build
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - node_modules/
+
+lint:
+  stage: lint
+  tags:
+    - wms-fe
+  script:
+    - npm ci
+    - npm run lint
+  only:
+    - merge_requests
+    - master
+    - develop
+    - chending
+
+build:
+  stage: build
+  tags:
+    - wms-fe
+  script:
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 2 hours
+  only:
+    - merge_requests
+    - master
+    - develop

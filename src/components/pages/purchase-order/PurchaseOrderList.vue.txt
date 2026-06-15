@@ -1,0 +1,388 @@
+<template>
+  <div :class="widgetClasses" class="card">
+    <div class="card-header border-0 pt-6 row">
+      <div class="col-12 mb-5">
+        <div class="row">
+          <div class="col-12 col-lg-4">
+            <label class="col-12 col-form-label fw-semibold fs-6"
+              >Supplier</label
+            >
+            <Multiselect
+              v-model="filterOptions.supplier"
+              :options="supplierList.options"
+              :searchable="true"
+              :canClear="true"
+              placeholder="Select Supplier"
+              @search-change="searchSupplierList"
+            ></Multiselect>
+          </div>
+          <div class="col-12 col-lg-4">
+            <label class="col-12 col-form-label fw-semibold fs-6"
+              >Date Created</label
+            >
+            <el-date-picker
+              type="daterange"
+              v-model="filterOptions.date_created"
+            >
+            </el-date-picker>
+          </div>
+          <div class="col-12 col-lg-4">
+            <label class="col-12 col-form-label fw-semibold fs-6"
+              >Est Arrival Time</label
+            >
+            <el-date-picker
+              type="daterange"
+              v-model="filterOptions.estimation_arrival_time"
+            >
+            </el-date-picker>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 mb-3">
+        <div class="input-group">
+          <input
+            @keyup.enter="onSearch"
+            type="text"
+            class="form-control border-end-0"
+            placeholder="Search"
+            aria-label="Search"
+            aria-describedby="basic-addon2"
+          />
+          <span class="input-group-text bg-transparent" id="basic-addon2">
+            <i class="fas fa-search fs-4"></i>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-body pt-3">
+      <Datatable
+        table-style="table-hover"
+        header-style="bg-light border-0"
+        :header="tableHeader"
+        :data="purchaseOrders"
+        :loading="loading"
+        :items-per-page="options.length"
+        :sort-order="options.sort"
+        :sort-label="options.sortColumn"
+        :current-page="options.page"
+        :total="totalData"
+        :total-per-page="totalPerPage"
+        @page-change="onPageChange"
+        @on-items-per-page-change="onItemPerPageChange"
+        @on-sort="onSort"
+      >
+        <template v-slot:po_number="{ row: data }">
+          <div
+            v-if="$isDueDate(data.estimated_arrival_time) && data.status !== 2"
+            class="ps-4"
+          >
+            <span class="badge badge-danger">Due Date</span>
+          </div>
+          <template v-else>
+            <span v-if="data.status === 1" class="badge badge-primary ms-4"
+              >On progress</span
+            >
+            <span v-if="data.status === 2" class="badge badge-success ms-4">
+              Done
+            </span>
+            <span v-if="data.status === 3" class="badge badge-danger ms-4">
+              Cancel
+            </span>
+          </template>
+          <span class="text-black ps-4 d-block">{{ data.number }}</span>
+        </template>
+        <template v-slot:source="{ row: data }">
+          <span class="text-black">{{ data.supplier_source?.name }}</span>
+          <small class="d-block"
+            >Company: {{ data.supplier_source?.supplier?.name }}</small
+          >
+        </template>
+        <template v-slot:po_created_date="{ row: data }">
+          <span>{{ $dateFormat(data.po_created_date) }}</span>
+        </template>
+        <template v-slot:estimated_arrival_time="{ row: data }">
+          <div class="d-flex flex-column">
+            <span class="text-muted p-0"
+              >Estimated:
+              <span class="p-0 text-black">{{
+                $dateFormat(data.estimated_arrival_time ?? "")
+              }}</span>
+            </span>
+            <span class="text-muted p-0"
+              >Actual:
+              <span class="p-0 text-black">{{
+                $dateFormat(data.actual_arrival_time ?? "")
+              }}</span>
+            </span>
+          </div>
+        </template>
+        <template v-slot:total_materials="{ row: data }">
+          <span class="text-muted"
+            >Materials:
+            <strong class="text-black fw-normal">{{
+              generateMaterialList(data.purchase_order_materials)
+            }}</strong></span
+          >
+          <br />
+          <div class="d-flex gap-1">
+            <span class="text-muted">Qty:</span>
+            <span class="text-black">{{
+              $numberFormat(data.total_qty ?? 0)
+            }}</span>
+          </div>
+        </template>
+        <template v-slot:actions="{ row: data }">
+          <RouterLink
+            :to="`/purchase-orders/${data.uuid}`"
+            class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1"
+          >
+            <KTIcon icon-name="folder" icon-class="fs-3" />
+          </RouterLink>
+
+          <RouterLink
+            v-if="!data.is_approved"
+            :to="`/purchase-orders/${data.uuid}/edit`"
+            class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1"
+          >
+            <KTIcon icon-name="pencil" icon-class="fs-3" />
+          </RouterLink>
+        </template>
+        <template v-slot:uuid="{ row: data }">
+          <PurchaseOrderDeliveryThumbnail
+            :purchase-order-material="data.purchase_order_materials"
+          ></PurchaseOrderDeliveryThumbnail>
+        </template>
+      </Datatable>
+    </div>
+
+    <div class="card-footer">
+      <PurchaseOrderFooter></PurchaseOrderFooter>
+    </div>
+  </div>
+</template>
+<style lang="scss">
+.el-date-editor--daterange.el-input__inner {
+  height: 100px;
+}
+</style>
+<script lang="ts">
+import { defineComponent, ref, watchEffect } from "vue";
+import Datatable from "@/components/kt-datatable/KTDataTable.vue";
+import { usePurchaseOrderStore } from "@/services/purchase-order/PurchaseOrderService";
+import type { PurchaseOrderProperties } from "@/services/purchase-order/type";
+import type { Options } from "@/core/types";
+import errorHandler from "@/services/ErrorService";
+import type { PurchaseOrderMaterial } from "@/services/purchase-order-material/type";
+import { useSupplierStore } from "@/services/supplier/SupplierService";
+import DropdownList from "@/utils/DropdownList";
+import Multiselect from "@vueform/multiselect";
+import type { DropdownListType } from "@/services/TypeService";
+import PurchaseOrderFooter from "@/components/pages/purchase-order/PurchaseOrderFooter.vue";
+import PurchaseOrderDeliveryThumbnail from "@/components/pages/purchase-order/PurchaseOrderDeliveryThumbnail.vue";
+
+export default defineComponent({
+  name: "purchase-order-list",
+  components: {
+    PurchaseOrderDeliveryThumbnail,
+    PurchaseOrderFooter,
+    Datatable,
+    Multiselect,
+  },
+  props: {
+    widgetClasses: { type: String, required: false, default: "" },
+  },
+  setup() {
+    const tableHeader = ref([
+      {
+        columnName: "PO Number",
+        columnLabel: "po_number",
+        sortEnabled: true,
+        columnStyle: "ps-4 w-200px",
+      },
+      {
+        columnName: "Source",
+        columnLabel: "source",
+        columnStyle: "w-250px",
+      },
+      {
+        columnName: "Date Created",
+        columnLabel: "po_created_date",
+      },
+      {
+        columnName: "PO Arrival Time",
+        columnLabel: "estimated_arrival_time",
+      },
+      {
+        columnName: "Material",
+        columnLabel: "total_materials",
+      },
+      {
+        columnName: "",
+        columnLabel: "actions",
+      },
+      {
+        columnName: "",
+        columnLabel: "uuid",
+        extendRows: true,
+        columnStyle: "w-100px",
+      },
+    ]);
+
+    const purchaseOrderStore = usePurchaseOrderStore();
+    const purchaseOrders = ref<PurchaseOrderProperties[]>([]);
+    const loading = ref(true);
+    const totalData = ref(0);
+    const totalPerPage = ref(0);
+    const searchQuery = ref("");
+    const options = ref<Options>({
+      page: 1,
+      length: 10,
+      sort: "desc",
+      sortColumn: "id",
+      search: undefined,
+    });
+
+    // fetch supplier
+    const supplierList = ref<DropdownListType>({
+      options: [],
+    });
+    const supplierStore = useSupplierStore();
+    const supplierSearch = ref("");
+    const optionSuppliers = ref<Options>({
+      page: 1,
+      length: 10,
+      sort: "asc",
+      sortColumn: "name",
+      search: undefined,
+      isActive: true,
+    });
+    const fetchSupplier = () => {
+      supplierStore
+        .fetchSupplier(
+          {
+            q: supplierSearch.value,
+          },
+          optionSuppliers.value
+        )
+        .then((response) => {
+          supplierList.value.options = DropdownList(response.data.data.records);
+        })
+        .catch((error) => {
+          errorHandler(error.response?.data?.message);
+        });
+    };
+    const searchSupplierList = (query) => {
+      supplierSearch.value = query;
+    };
+
+    const filterOptions = ref({
+      supplier: "",
+      date_created: [],
+      estimation_arrival_time: [],
+    });
+
+    const fetchPurchaseOrder = () => {
+      purchaseOrderStore
+        .fetchPurchaseOrder(
+          {
+            q: searchQuery.value,
+            supplier: filterOptions.value.supplier,
+            date_created: filterOptions.value.date_created,
+            estimation_arrival_time:
+              filterOptions.value.estimation_arrival_time,
+          },
+          options.value
+        )
+        .then((response) => {
+          purchaseOrders.value = response.data.data.records;
+          loading.value = false;
+          totalData.value = response.data.data.metadata.total_count;
+          totalPerPage.value = response.data.data.metadata.page_count;
+        })
+        .catch((error) => {
+          errorHandler(error.response?.data?.message);
+        });
+    };
+
+    const onPageChange = (pageNumber) => {
+      options.value.page = pageNumber;
+    };
+
+    const onItemPerPageChange = (total) => {
+      options.value.length = total;
+    };
+
+    const onSort = (sort) => {
+      options.value.sort = sort.order;
+      options.value.sortColumn = sort.label;
+    };
+
+    const onSearch = (event) => {
+      searchQuery.value = event.target.value;
+      fetchPurchaseOrder();
+    };
+
+    watchEffect(fetchPurchaseOrder);
+    watchEffect(fetchSupplier);
+
+    const generateMaterialList = (data: PurchaseOrderMaterial[]) => {
+      let list = "";
+
+      for (const item of data) {
+        if (list !== "") {
+          list += ",";
+        }
+
+        if (item.material && typeof item.material !== "string") {
+          list += `${item.material.name}`;
+        } else if (typeof item.material === "string") {
+          list += item.material;
+        }
+      }
+
+      return list;
+    };
+
+    const isTotalQtySameWithDelivery = (
+      total: number,
+      materials: PurchaseOrderMaterial[]
+    ) => {
+      let materialQty = 0;
+
+      if (materials.length > 0) {
+        for (const material of materials) {
+          if (
+            typeof material.incoming_transaction_materials === "object" &&
+            material.incoming_transaction_materials.length > 0
+          ) {
+            for (const incomingMaterial of material.incoming_transaction_materials) {
+              materialQty += Number(incomingMaterial.quantity ?? 0);
+            }
+          }
+        }
+      }
+
+      return Number(total) === materialQty;
+    };
+
+    return {
+      tableHeader,
+      purchaseOrders,
+      loading,
+      options,
+      totalData,
+      totalPerPage,
+      onPageChange,
+      onItemPerPageChange,
+      onSort,
+      onSearch,
+      generateMaterialList,
+      supplierList,
+      searchSupplierList,
+      filterOptions,
+      isTotalQtySameWithDelivery,
+    };
+  },
+});
+</script>

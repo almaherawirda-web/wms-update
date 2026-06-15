@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Warehouse Management System" />
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700">
+  <link rel="stylesheet" href="/splash-screen.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>(WMS) Warehouse Management System</title>
+</head>
+
+<body class="page-loading">
+    <!--begin::Theme mode setup on page load-->
+    <script>
+        let themeMode = "system";
+        let favicon = "favicon.ico";
+
+        if (localStorage.getItem("kt_theme_mode_value")) {
+            themeMode = localStorage.getItem("kt_theme_mode_value");
+        }
+
+        if (themeMode === "system") {
+            themeMode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+
+        if (localStorage.getItem("web_setting")) {
+          const webSetting = JSON.parse(localStorage.getItem("web_setting"));
+          if (webSetting.app_favicon) {
+            favicon = webSetting.app_favicon;
+          }
+        }
+
+        document.documentElement.setAttribute("data-bs-theme", themeMode);
+
+        const faviconEl = document.querySelector("link[rel='icon']");
+        if (faviconEl) {
+          faviconEl.href = favicon;
+        }
+    </script>
+    <!--end::Theme mode setup on page load-->
+
+    <div id="app"></div>
+
+    <!--begin::Loading markup-->
+    <div id="splash-screen" class="splash-screen">
+      <div class="loader-wrapper">
+        <span class="loader"></span>
+        <span class="loading-text">Loading...</span>
+      </div>
+    </div>
+    <!--end::Loading markup-->
+
+    <script type="module" src="/src/main.ts"></script>
+</body>
+
+</html>

@@ -1,0 +1,1050 @@
+<template>
+  <div class="row mb-5">
+    <div class="col-6">
+      <h1>Receiving</h1>
+    </div>
+    <div class="col-6 text-end">
+      <button
+        v-if="!receivingForm.start_receiving_date"
+        class="btn btn-light-primary btn-active-color-white"
+        @click="onStartReceiving()"
+      >
+        <KTIcon icon-name="delivery-3" icon-class="fs-3" /> Start Receiving
+      </button>
+    </div>
+  </div>
+
+  <template v-if="receivingForm.start_receiving_date">
+    <template v-if="!approved">
+      <!-- Material Info -->
+      <div
+        v-if="typeof receivingTransaction.material === 'object'"
+        class="mb-5"
+      >
+        <MaterialInformationAdvanced
+          :material="receivingTransaction.material"
+        />
+      </div>
+
+      <!-- Date information -->
+      <div class="row mb-5">
+        <div class="col-12 col-md-6">
+          <div class="card card-bordered">
+            <div class="card-body py-3 px-5">
+              <div class="d-flex flex-column flex-md-row px-1">
+                <span class="pe-7 fs-4"
+                  ><i class="fa-regular fa-calendar fs-4"></i> Start
+                  Receiving</span
+                >
+                <span class="pe-3 fs-4 fw-bolder">
+                  {{ $dateFormat(receivingForm.start_receiving_date) }}
+                  {{ $timeFormat(receivingForm.start_receiving_time) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6 mt-5 mt-md-0">
+          <div class="card card-bordered">
+            <div class="card-body py-3 px-5">
+              <div class="d-flex flex-column flex-md-row px-1">
+                <span class="pe-7 fs-4"
+                  ><i class="fa-regular fa-calendar fs-4"></i> End
+                  Receiving</span
+                >
+                <span class="pe-3 fs-4 fw-bolder">
+                  {{
+                    receivingForm.end_receiving_date
+                      ? $dateFormat(receivingForm.end_receiving_date)
+                      : "-"
+                  }} {{
+                    receivingForm.end_receiving_time
+                      ? $timeFormat(receivingForm.end_receiving_time)
+                      : "-"
+                  }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Form -->
+      <template
+        v-if="
+          receivingForm.distributions && receivingForm.distributions.length > 0
+        "
+      >
+        <div
+          v-for="(item, index) in receivingForm.distributions"
+          :key="index"
+          class="card card-bordered mb-5"
+        >
+          <div class="card-body pb-0 px-5 pt-5">
+            <div class="row mb-5">
+              <div class="col-12 col-md-6">
+                <span class="fs-4 badge badge-primary px-3 me-2"
+                  >#{{ index + 1 }}</span
+                >
+                <span class="fs-4">Pallet</span>
+              </div>
+              <div class="col-12 col-md-6 text-md-end">
+                <span class="fs-4 fw-bolder">
+                  {{ item.pallet_number ?? "-" }}
+                </span>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="col-12 col-md-5">
+                <!-- Location -->
+                <div class="row mb-2">
+                  <div class="col-12 mb-3">
+                    <span>Location:</span>
+                    <div class="d-flex gap-3">
+                      <Multiselect
+                        :modelValue="onGetWarehouseValue(item)"
+                        @update:modelValue="
+                          (value) => onSetWarehouseValue(item, value)
+                        "
+                        :options="warehouseList.options"
+                        :searchable="true"
+                        :canClear="false"
+                        placeholder="Select Warehouse"
+                        @search-change="searchWarehouse"
+                        :disabled="hideFooter"
+                      ></Multiselect>
+
+                      <template v-if="item.warehouse">
+                        <button
+                          v-if="item.location === ''"
+                          type="button"
+                          class="btn btn-secondary btn-lg"
+                          @click="onOpenModal(item)"
+                        >
+                          Browse
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row mb-2">
+                  <!-- Lot -->
+                  <div class="col-12 col-md-6 mb-3">
+                    <span>Lot Number:</span>
+                    <template
+                      v-if="
+                        typeof receivingTransaction.incoming_transaction_material_lot ===
+                          'object' &&
+                        receivingTransaction.incoming_transaction_material_lot
+                          .length > 0
+                      "
+                    >
+                      <select
+                        v-model="item.lot"
+                        class="form-select"
+                        @change="onSelectLot(item)"
+                        :disabled="hideFooter"
+                      >
+                        <option
+                          v-for="(
+                            option, index
+                          ) in receivingTransaction.incoming_transaction_material_lot"
+                          :key="index"
+                          :value="option.lot"
+                        >
+                          {{ option.lot }}
+                        </option>
+                      </select>
+                    </template>
+                  </div>
+
+                  <!-- Qty -->
+                  <div class="col-12 col-md-6 mb-3">
+                    <span class="text-capitalize"
+                      >{{
+                        typeof receivingTransaction.material === "object" &&
+                        receivingTransaction.material.on_pallet_type
+                          ? receivingTransaction.material.on_pallet_type
+                          : "(null)"
+                      }}
+                      Qty:</span
+                    >
+                    <div class="d-flex flex-column">
+                      <input
+                        type="number"
+                        class="form-control"
+                        v-model="item.unit_quantity"
+                        @change="onUpdateUnitQty(item)"
+                        :disabled="hideFooter"
+                      />
+                      <small class="text-muted mt-2"
+                        >{{
+                          $numberFormat(Number(item.quantity ?? 0))
+                        }}
+                        kg</small
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-12 col-md-7">
+                <div class="row mb-2">
+                  <!-- Pallet ID -->
+                  <div class="row mb-3 pt-2">
+                    <div class="col-4">
+                      <span>Pallet ID</span>
+                    </div>
+                    <div class="col-8">
+                      <template v-if="item.use_pallet">
+                        <span v-if="item.pallet" class="fw-bolder">{{
+                          item.pallet.name ?? "-"
+                        }}</span>
+                        <span v-else class="fw-bolder">{{
+                          item.pallet_id ?? "-"
+                        }}</span>
+                      </template>
+                      <template v-else>
+                        <span class="fw-bolder">-</span>
+                      </template>
+                    </div>
+                  </div>
+
+                  <!-- Pallet Location -->
+                  <div class="row mb-3">
+                    <div class="col-4">
+                      <span>Pallet Location</span>
+                    </div>
+                    <div class="col-8">
+                      <span class="fs-6 fw-bolder">
+                        <span
+                          v-if="item.warehouse && item.location"
+                          class="d-flex gap-1 pt-1"
+                        >
+                          <span class="fw-bolder">{{
+                            $locationFormat(item.location ?? "")
+                          }}</span>
+                          <span
+                            v-if="!hideFooter"
+                            class="text-danger cursor-pointer"
+                            @click="onClearLocation(item)"
+                            >[remove]</span
+                          >
+                        </span>
+                        <span v-else class="fw-bolder"> - </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Pallet Type -->
+                  <div class="row mb-3">
+                    <div class="col-4">
+                      <span>Pallet Type</span>
+                    </div>
+                    <div class="col-8">
+                      <template v-if="item.unit_quantity">
+                        <span
+                          v-if="
+                            typeof receivingTransaction.material === 'object' &&
+                            receivingTransaction.material.full_pallet_qty
+                          "
+                          class="fw-bolder"
+                        >
+                          {{
+                            item.unit_quantity ==
+                            receivingTransaction.material.full_pallet_qty
+                              ? "Full Pallet"
+                              : item.unit_quantity >
+                                receivingTransaction.material.full_pallet_qty
+                              ? "Over Capacity"
+                              : "Half Pallet"
+                          }}
+                        </span>
+                      </template>
+                      <template v-else>
+                        <span class="fw-bolder">-</span>
+                      </template>
+                    </div>
+                  </div>
+
+                  <!-- Expired Date -->
+                  <div class="row mb-3">
+                    <div class="col-4">
+                      <span>Expired Date</span>
+                    </div>
+                    <div class="col-8">
+                      <span class="fw-bolder">
+                        {{ item.expired_date ?? "-" }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-4">
+                      <span>Use Empty Pallet</span>
+                    </div>
+                    <div class="col-8">
+                      <div
+                        class="form-check form-switch form-check-custom form-check-solid"
+                      >
+                        <input
+                          class="form-check-input"
+                          type="checkbox"
+                          v-model="item.use_pallet"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div
+            v-if="!receivingForm.end_receiving_time"
+            class="card-footer p-3 d-flex justify-content-between"
+          >
+            <template v-if="!item.pallet_id && !item.pallet && item.use_pallet">
+              <button
+                class="btn btn-light-primary btn-active-color-white btn-sm"
+                @click="onOpenScanModal(item)"
+              >
+                <KTIcon icon-name="scan-barcode" icon-class="fs-3" />
+                <span class="ms-2">Scan Empty Pallet</span>
+              </button>
+            </template>
+            <template v-else>
+              <div></div>
+            </template>
+
+            <button
+              @click="onRemoveLocation(index)"
+              class="btn btn-sm btn-secondary"
+            >
+              <KTIcon icon-name="trash" icon-class="fs-3 text-danger" />
+              <span class="pt-2 ms-1 text-danger">Remove</span>
+            </button>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <div class="card card-bordered mb-5">
+          <div class="card-body p-5">
+            <span>Please add a new location of the distribution.</span>
+          </div>
+        </div>
+      </template>
+    </template>
+    <template v-else>
+      <ReceivingDistributionViewData
+        v-if="typeof receivingTransaction.material === 'object'"
+        :payloads="receivingTransaction"
+        :receiving="receivingTransactionReceiving"
+        :material="receivingTransaction.material"
+      ></ReceivingDistributionViewData>
+    </template>
+
+    <!-- Total Data -->
+    <ReceivingDistributionTotalData
+      v-if="receivingForm.start_receiving_date"
+      :payloads="receivingTransaction"
+      :total-reception-station="totalReceptionStation"
+      :receiving-lot-summary="receivingLotSummary"
+    ></ReceivingDistributionTotalData>
+
+    <!-- Utility Buttons -->
+    <div
+      v-if="
+        !receivingTransactionReceiving.approved_at &&
+        receivingForm.start_receiving_date
+      "
+      class="row"
+    >
+      <div class="col-6">
+        <!-- Add Pallet -->
+        <button
+          v-if="canAddPallet"
+          :disabled="loading"
+          type="button"
+          class="btn btn-light-primary"
+          @click="onAddLocation()"
+        >
+          <KTIcon icon-name="plus" icon-class="fs-3" /> Add Pallet
+        </button>
+      </div>
+      <div class="col-6 text-end">
+        <!-- Finish Receiving -->
+        <button
+          v-if="canAddPallet"
+          :disabled="loading"
+          class="btn btn-light-primary btn-active-color-white me-3"
+          @click="onEndReceiving()"
+        >
+          <KTIcon icon-name="check" icon-class="fs-3" /> Finish Receiving
+        </button>
+
+        <!-- Save/Update Receiving Data -->
+        <button
+          v-if="!approved"
+          :disabled="loading"
+          type="button"
+          ref="submitBtn"
+          class="btn btn-primary"
+          @click="onSubmit"
+        >
+          {{ loading ? "Please wait..." : "Save" }}
+          <div v-if="loading" class="spinner-border spinner-border-sm" />
+        </button>
+      </div>
+    </div>
+  </template>
+  <template v-else>
+    <div class="alert alert-primary d-flex align-items-center mt-10">
+      <div class="d-flex flex-column">
+        <span
+          >Please scan the <strong>Raw Material QR Code</strong> to start the
+          receiving.</span
+        >
+      </div>
+    </div>
+  </template>
+
+  <RackSelectContainerModal
+    :show="showRackModal"
+    :selected-location="selectedLocation"
+    :warehouse="warehouseData"
+    :material="material"
+    :filled-block="filledBlock"
+    :available-block="availableBlock"
+    :selected-block="selectedBlock"
+    @select-location="onSelectLocation"
+    @select-location-map="onSelectLocationMap"
+    @close-modal="onCloseModal"
+  ></RackSelectContainerModal>
+
+  <!-- Start receiving -->
+  <ScanQrCodeModal
+    v-if="showStartReceivingModal"
+    :show="showStartReceivingModal"
+    title="Scan QR Code"
+    information="Please scan the QR Code to start receiving process."
+    emit-method="on-read-qrcode"
+    @close-modal="onCloseModal"
+    @on-read-qrcode="onReadQrcode"
+  ></ScanQrCodeModal>
+
+  <!-- End receiving -->
+  <ScanQrCodeModal
+    v-if="showEndReceivingModal"
+    :show="showEndReceivingModal"
+    title="Scan QR Code"
+    information="Please scan the QR Code to finish receiving process."
+    emit-method="on-read-qrcode"
+    @close-modal="onCloseModal"
+    @on-read-qrcode="onReadQrcode"
+  ></ScanQrCodeModal>
+
+  <!-- Connect to the empty pallet -->
+  <ScanQrCodeModal
+    v-if="showScanModal"
+    :show="showScanModal"
+    title="Scan Pallet"
+    information="Please scan the Pallet ID to link the Pallet Number into a Empty Pallet."
+    emit-method="on-read-pallet"
+    @close-modal="onCloseModal"
+    @on-read-pallet="onReadPallet"
+  ></ScanQrCodeModal>
+</template>
+<script lang="ts">
+import { defineComponent, getCurrentInstance, ref, watch } from "vue";
+import type { Options } from "@/core/types";
+import { useReceivingTransactionReceivingStore } from "@/services/receiving-transaction-receiving/ReceivingTransactionReceivingService";
+import type {
+  ReceivingLotSummary,
+  ReceivingTransactionForm,
+  ReceivingTransactionReceiving,
+} from "@/services/receiving-transaction-receiving/type";
+import type {
+  RackBlock,
+  RackLocation,
+  Warehouse,
+} from "@/services/warehouse/type";
+import errorHandler from "@/services/ErrorService";
+import type { Material } from "@/services/material/type";
+import { useMaterialStore } from "@/services/material/MaterialService";
+import type { DropdownListType } from "@/services/TypeService";
+import { useWarehouseStore } from "@/services/warehouse/WarehouseService";
+import { push } from "notivue";
+import DropdownList from "@/utils/DropdownList";
+import Multiselect from "@vueform/multiselect";
+import RackSelectContainerModal from "@/components/pages/rack/RackSelectContainerModal.vue";
+import type { ReceivingTransactionDistributionForm } from "@/services/receiving-transaction-distribution/type";
+import type { ReceivingTransaction } from "@/services/receiving-transaction/type";
+import { usePalletStore } from "@/services/pallet/PalletService";
+import type { AvailablePallet } from "@/services/pallet/type";
+import ScanQrCodeModal from "@/components/modals/ScanQrCodeModal.vue";
+import ReceivingDistributionTotalData from "@/components/pages/receiving-distribution/ReceivingDistributionTotalData.vue";
+import ReceivingDistributionViewData from "@/components/pages/receiving-distribution/ReceivingDistributionViewData.vue";
+import moment from "moment/moment";
+import MaterialInformationAdvanced from "@/components/pages/material/MaterialInformationAdvanced.vue";
+import Swal from "sweetalert2/dist/sweetalert2.js";
+import palletForm from "@/components/pages/pallet/PalletForm.vue";
+import WarehouseDropdown from "@/components/pages/warehouse/WarehouseDropdown.vue";
+
+export default defineComponent({
+  name: "reception-pallet-type",
+  computed: {
+    palletForm() {
+      return palletForm;
+    },
+  },
+  components: {
+    WarehouseDropdown,
+    MaterialInformationAdvanced,
+    ReceivingDistributionViewData,
+    ReceivingDistributionTotalData,
+    ScanQrCodeModal,
+    RackSelectContainerModal,
+    Multiselect,
+  },
+  props: {
+    receivingTransaction: {
+      type: Object as () => ReceivingTransaction,
+      required: true,
+    },
+    receivingTransactionReceiving: {
+      type: Object as () => ReceivingTransactionReceiving,
+      required: true,
+    },
+  },
+  setup(props, { emit }) {
+    const loading = ref<boolean>(false);
+    const warehouseQuery = ref<string>("");
+    const totalReceptionStation = ref<number>(0);
+    const unitConversion = ref<number>(0);
+    const selectedLocation = ref<string>("");
+    const showRackModal = ref<boolean>(false);
+    const showScanModal = ref<boolean>(false);
+    const showStartReceivingModal = ref<boolean>(false);
+    const showEndReceivingModal = ref<boolean>(false);
+    const canAddPallet = ref<boolean>(true);
+    const approved = ref<boolean>(false);
+    const hideFooter = ref<boolean>(false);
+
+    const { proxy } = getCurrentInstance()!;
+    const materialStore = useMaterialStore();
+    const warehouseStore = useWarehouseStore();
+    const palletStore = usePalletStore();
+    const receivingTransactionReceivingStore =
+      useReceivingTransactionReceivingStore();
+
+    const receivingForm = ref<ReceivingTransactionForm>({});
+    const receivingLotSummary = ref<ReceivingLotSummary[]>([]);
+    const material = ref<Material>({});
+    const warehouseData = ref<Warehouse>({});
+    const warehouseList = ref<DropdownListType>({
+      options: [],
+    });
+    const warehouseOptions = ref<Options>({
+      page: 1,
+      length: 10,
+      sort: "asc",
+      sortColumn: "name",
+      search: undefined,
+      isActive: true,
+    });
+
+    const filledBlock = ref<RackBlock[]>([]);
+    const onActiveItem = ref<ReceivingTransactionDistributionForm>({});
+    const rackMapping = ref<RackLocation[]>([]);
+    const availablePallets = ref<AvailablePallet[]>([]);
+    const availableBlock = ref<RackBlock[]>([]);
+    const selectedBlock = ref<RackBlock[]>([]);
+
+    const getMaterial = () => {
+      if (
+        typeof props.receivingTransaction.material === "object" &&
+        props.receivingTransaction.material.uuid
+      ) {
+        materialStore
+          .detailMaterial(props.receivingTransaction.material.uuid)
+          .then((response) => {
+            material.value = response.data.data;
+            unitConversion.value = Number(material.value.one_item_weight) ?? 0;
+          })
+          .catch((error) => {
+            errorHandler(error.response?.data?.message);
+          });
+      }
+    };
+
+    const generateFilledBlock = () => {
+      filledBlock.value = [];
+
+      if (
+        receivingForm.value &&
+        receivingForm.value.distributions &&
+        receivingForm.value.distributions.length > 0
+      ) {
+        for (const item of receivingForm.value.distributions) {
+          const match = (item.location ?? "").match(
+            /loc:(\w);row:(\d+);col:(\d+);stack:(\d+);deep:(\d+)/
+          );
+
+          if (match) {
+            const [, loc, row, col, stack, deep] = match;
+            filledBlock.value.push({
+              loc: loc,
+              row: Number(row),
+              col: Number(col),
+              stack: Number(stack),
+              deep: Number(deep),
+            });
+          }
+        }
+      }
+    };
+
+    const getAvailablePallet = () => {
+      if (warehouseData.value && warehouseData.value.uuid) {
+        palletStore
+          .getAvailablePalletOnRack(String(warehouseData.value.uuid))
+          .then((response) => {
+            availablePallets.value = response.data.data;
+
+            if (availablePallets.value.length > 0) {
+              for (const pallet of availablePallets.value) {
+                const match = (pallet.location ?? "").match(
+                  /loc:(\w);row:(\d+);col:(\d+);stack:(\d+);deep:(\d+)/
+                );
+
+                if (match) {
+                  const [, loc, row, col, stack, deep] = match;
+                  availableBlock.value.push({
+                    loc: loc,
+                    row: Number(row),
+                    col: Number(col),
+                    stack: Number(stack),
+                    deep: Number(deep),
+                  });
+                }
+              }
+            }
+          });
+      }
+    };
+
+    const fetchWarehouse = (location: boolean, tank: boolean) => {
+      warehouseList.value.options = [];
+      warehouseStore
+        .fetchWarehouse(
+          {
+            q: warehouseQuery.value,
+            location: location,
+            tank: tank,
+          },
+          warehouseOptions.value
+        )
+        .then((response) => {
+          warehouseList.value.options = DropdownList(
+            response.data.data.records
+          );
+        })
+        .catch((error) => {
+          errorHandler(error.response?.data?.message);
+        });
+    };
+
+    const searchWarehouse = (query) => {
+      warehouseQuery.value = query;
+    };
+
+    const fetchWarehouseDetail = (uuid) => {
+      rackMapping.value = [];
+
+      warehouseStore
+        .detailWarehouse(uuid)
+        .then((response) => {
+          warehouseData.value = response.data.data;
+
+          const locations = JSON.parse(
+            String(warehouseData.value.location_map)
+          );
+
+          for (const location of locations) {
+            rackMapping.value.push(location);
+          }
+
+          const filledLocations = warehouseData.value.filled_location_map
+            ? JSON.parse(String(warehouseData.value.filled_location_map))
+            : [];
+
+          for (const item of filledLocations) {
+            availableBlock.value.push({
+              loc: item.loc,
+              row: Number(item.row),
+              col: Number(item.col),
+              stack: Number(item.stack),
+              deep: Number(item.deep),
+            });
+          }
+
+          getAvailablePallet();
+        })
+        .catch((error) => {
+          errorHandler(error.response?.data?.message);
+        });
+    };
+
+    const onStartReceiving = () => {
+      // receivingForm.value.start_receiving_date = moment(new Date()).format(
+      //   "YYYY-MM-DD"
+      // );
+      // receivingForm.value.start_receiving_time = moment(new Date()).format(
+      //   "YYYY-MM-DD hh:mm:ss"
+      // );
+      showStartReceivingModal.value = true;
+    };
+
+    const onEndReceiving = () => {
+      Swal.fire({
+        title: "Finish Receiving",
+        text: "Are you sure want to finish the receiving process? After this, you can not add more pallet for receive the material.",
+        icon: "warning",
+        showCancelButton: true,
+        customClass: {
+          confirmButton: "btn btn-primary",
+          cancelButton: "btn btn-secondary",
+        },
+        confirmButtonText: "Finish!",
+      }).then((result) => {
+        if (result.isConfirmed) {
+          // receivingForm.value.end_receiving_date = moment(new Date()).format(
+          //   "YYYY-MM-DD"
+          // );
+          // receivingForm.value.end_receiving_time = moment(new Date()).format(
+          //   "YYYY-MM-DD hh:mm:ss"
+          // );
+
+          // canAddPallet.value = false;
+          showEndReceivingModal.value = true;
+        }
+      });
+    };
+
+    const onReadQrcode = (value) => {
+      const isMatch = value === props.receivingTransaction.material_number;
+
+      if (isMatch) {
+        const now = moment();
+        const date = now.format("YYYY-MM-DD");
+        const time = now.format();
+
+        if (showEndReceivingModal.value) {
+          receivingForm.value.end_receiving_date = date;
+          receivingForm.value.end_receiving_time = time;
+          canAddPallet.value = false;
+        } else {
+          receivingForm.value.start_receiving_date = date;
+          receivingForm.value.start_receiving_time = time;
+        }
+      } else {
+        push.warning("The Material ID is not match!");
+      }
+
+      onCloseModal();
+    };
+
+    const onAddLocation = () => {
+      if (receivingForm.value.distributions) {
+        receivingForm.value.distributions.push({
+          quantity: 0,
+          bag: 0,
+          use_pallet: true,
+          is_half_pallet: false,
+          location: "",
+          warehouse: "",
+          lot: "0",
+          expired_date: "",
+          unit_quantity: 0,
+        });
+      }
+    };
+
+    const onRemoveLocation = (index) => {
+      if (receivingForm.value.distributions) {
+        receivingForm.value.distributions.splice(index, 1);
+
+        onWatchReceptionStation();
+      }
+    };
+
+    const onUpdateUnitQty = (item) => {
+      const qty = item.bag ? item.bag : item.unit_quantity;
+      item.quantity = Math.ceil(qty * Number(unitConversion.value));
+
+      onWatchReceptionStation();
+    };
+
+    const onWatchReceptionStation = () => {
+      totalReceptionStation.value = 0;
+      if (
+        receivingForm.value.distributions &&
+        receivingForm.value.distributions.length > 0
+      ) {
+        for (const distribution of receivingForm.value.distributions) {
+          totalReceptionStation.value =
+            totalReceptionStation.value + Number(distribution.quantity ?? 0);
+        }
+
+        receivingLotSummary.value = [];
+        const distributions = receivingForm.value.distributions;
+        const incomingLots =
+          props.receivingTransaction.incoming_transaction_material_lot;
+
+        if (incomingLots) {
+          for (const lot of incomingLots) {
+            let item = 0;
+
+            for (const distribution of distributions) {
+              if (distribution.lot === lot.lot) {
+                item = Number(item) + Number(distribution.quantity);
+              }
+            }
+
+            receivingLotSummary.value.push({
+              total: item,
+              lot: lot.lot,
+            });
+          }
+        }
+      }
+    };
+
+    const onChangeState = (property: string, event: Event, item) => {
+      item[property] = (event.target as HTMLInputElement).checked;
+    };
+
+    const onGetWarehouseValue = (item) => {
+      return typeof item.warehouse === "object"
+        ? item.warehouse.uuid
+        : item.warehouse;
+    };
+
+    const onSetWarehouseValue = (item, value) => {
+      item.warehouse = value ?? "";
+    };
+
+    const onOpenModal = (item) => {
+      showRackModal.value = true;
+      selectedLocation.value = "";
+      onActiveItem.value = item;
+
+      fetchWarehouseDetail(
+        typeof item.warehouse === "object"
+          ? item.warehouse.uuid
+          : item.warehouse
+      );
+
+      if (item.location) {
+        selectedLocation.value = proxy!.$locationFormat(item.location);
+      }
+    };
+
+    const onCloseModal = () => {
+      showRackModal.value = false;
+      showScanModal.value = false;
+      showStartReceivingModal.value = false;
+      showEndReceivingModal.value = false;
+    };
+
+    const onSelectLocation = (location) => {
+      if (location.location) {
+        selectedLocation.value = proxy!.$locationFormat(
+          `loc:${location.location};row:${location.row};col:${location.col};stack:${location.stack};deep:${location.deep};`
+        );
+        onActiveItem.value.location = `loc:${location.location};row:${location.row};col:${location.col};stack:${location.stack};deep:${location.deep};`;
+      } else {
+        selectedLocation.value = location;
+        onActiveItem.value.location = location;
+      }
+
+      generateFilledBlock();
+      getAvailablePallet();
+
+      push.success("Location selected.");
+    };
+
+    const onSelectLocationMap = () => {
+      if (!onActiveItem.value.location) {
+        push.warning("Please select a location first!");
+      } else {
+        showRackModal.value = false;
+        push.success("Success select a location");
+      }
+    };
+
+    const onClearLocation = (item) => {
+      item.location = "";
+
+      availableBlock.value = [];
+
+      generateFilledBlock();
+      getAvailablePallet();
+    };
+
+    const onSubmit = () => {
+      loading.value = true;
+
+      receivingTransactionReceivingStore
+        .storeReceiving(
+          props.receivingTransactionReceiving.uuid,
+          receivingForm.value
+        )
+        .then(() => {
+          push.success("Data has been saved");
+          emit("update:payloads");
+        })
+        .catch((error) => {
+          errorHandler(error.response?.data?.message);
+        })
+        .finally(() => {
+          loading.value = false;
+        });
+    };
+
+    const updatePayloads = () => {
+      emit("update:payloads");
+    };
+
+    const onOpenScanModal = (item) => {
+      showScanModal.value = true;
+      onActiveItem.value = item;
+    };
+
+    const onReadPallet = (value) => {
+      const distributions = receivingForm.value.distributions;
+      const foundSamePallet = distributions?.find(
+        (item) => item.pallet_id === value
+      );
+
+      if (!foundSamePallet) {
+        onActiveItem.value.pallet_id = value;
+        onActiveItem.value.use_pallet = true;
+      } else {
+        if (
+          onActiveItem.value.pallet_number !== foundSamePallet.pallet_number
+        ) {
+          push.error("Empty pallet already used by another material pallet!");
+        }
+      }
+
+      showScanModal.value = false;
+    };
+
+    const onSelectLot = (value) => {
+      const lots = props.receivingTransaction.incoming_transaction_material_lot;
+      if (typeof lots === "object") {
+        const selectedLot = lots.find((obj) => obj.lot === value.lot);
+        value.expired_date = selectedLot ? selectedLot.expired_date : "";
+
+        onWatchReceptionStation();
+      }
+    };
+
+    watch(
+      () => props.receivingTransactionReceiving,
+      () => {
+        if (props.receivingTransaction && props.receivingTransaction.uuid) {
+          getMaterial();
+          fetchWarehouse(true, false);
+          generateFilledBlock();
+
+          const data = props.receivingTransactionReceiving;
+
+          if (data.approved_at) {
+            approved.value = true;
+          }
+
+          // delete unnecessary prop
+          delete data.created_at;
+          delete data.approved_at;
+          delete data.approved_by;
+          delete data.utils;
+          delete data.receiving_attachment;
+          delete data.receiving_signature;
+
+          receivingForm.value = data;
+          receivingForm.value.start_receiving_time = data.start_receiving_date;
+          receivingForm.value.end_receiving_time = data.end_receiving_date;
+
+          totalReceptionStation.value = Number(
+            props.receivingTransactionReceiving.reception_station ?? 0
+          );
+
+          if (data.end_receiving_date) {
+            canAddPallet.value = false;
+          }
+
+          onWatchReceptionStation();
+        }
+      },
+      { immediate: true }
+    );
+
+    watch(
+      () => receivingForm.value.distributions,
+      () => {
+        generateFilledBlock();
+
+        if (receivingForm.value.end_receiving_time) {
+          hideFooter.value = true;
+        }
+      },
+      { immediate: true }
+    );
+
+    return {
+      loading,
+      receivingForm,
+      material,
+      warehouseList,
+      totalReceptionStation,
+      showRackModal,
+      selectedLocation,
+      warehouseData,
+      filledBlock,
+      availableBlock,
+      selectedBlock,
+      showScanModal,
+      updatePayloads,
+      searchWarehouse,
+      showStartReceivingModal,
+      showEndReceivingModal,
+      canAddPallet,
+      receivingLotSummary,
+      approved,
+      hideFooter,
+      onStartReceiving,
+      onEndReceiving,
+      onReadQrcode,
+      onAddLocation,
+      onRemoveLocation,
+      onChangeState,
+      onOpenModal,
+      onCloseModal,
+      onGetWarehouseValue,
+      onSetWarehouseValue,
+      onSubmit,
+      onSelectLocation,
+      onSelectLocationMap,
+      onClearLocation,
+      onActiveItem,
+      onOpenScanModal,
+      onReadPallet,
+      onSelectLot,
+      onUpdateUnitQty,
+    };
+  },
+});
+</script>
